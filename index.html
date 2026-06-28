@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cobra Audits — Private Web3 Security Audits</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'deep-navy': '#000058',
+                        'audit-blue': '#003888',
+                        'cyan-blue': '#0088A8',
+                        'light-cyan': '#A8E8F0',
+                        'pale-sky': '#E0F0F8',
+                        'soft-blue': '#E8F0F8',
+                        'dark-text': '#181828',
+                        'muted-text': '#585868',
+                        'soft-border': '#B8D8E8',
+                        'critical': '#8B0000',
+                        'high-sev': '#D82020',
+                        'medium-sev': '#D87000',
+                        'low-sev': '#2060E8',
+                        'info-sev': '#687080',
+                    },
+                    fontFamily: { 'inter': ['Inter', 'sans-serif'] },
+                    letterSpacing: { 'ultra-wide': '0.25em' }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        body { font-family: 'Inter', sans-serif; color: #181828; overflow-x: hidden; }
+
+        #snakeCanvas {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none;
+        }
+        #heroCanvas {
+            position: absolute; top: 0; right: 0; width: 55%; height: 100%; z-index: 2; pointer-events: none;
+        }
+        @media (max-width: 768px) {
+            #heroCanvas { width: 100%; opacity: 0.3; }
+        }
+
+        .grid-bg {
+            background-image: linear-gradient(rgba(0,56,136,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,56,136,0.04) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .grid-bg-dark {
+            background-image: linear-gradient(rgba(0,136,168,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(0,136,168,0.06) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .circuit-bg {
+            background-image: radial-gradient(circle at 20% 50%, rgba(0,136,168,0.03) 0%, transparent 50%), radial-gradient(circle at 80% 20%, rgba(0,56,136,0.04) 0%, transparent 50%), linear-gradient(rgba(0,56,136,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,56,136,0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+        }
+        .snake-scale-bg {
+            background-image: radial-gradient(ellipse 8px 6px at 50% 50%, rgba(0,136,168,0.04) 0%, transparent 70%);
+            background-size: 16px 14px;
+        }
+
+        .navy-anchor { position: absolute; left: 0; top: 0; width: 4px; height: 100%; background: linear-gradient(to bottom, #000058, #003888, #0088A8); }
+
+        .glass-card {
+            background: rgba(255,255,255,0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            border: 1px solid #B8D8E8; border-radius: 12px; transition: all 0.4s cubic-bezier(0.25,0.46,0.45,0.94);
+        }
+        .glass-card:hover {
+            transform: translateY(-6px) scale(1.01); box-shadow: 0 16px 48px rgba(0,136,168,0.12), 0 0 0 1px rgba(0,136,168,0.3); border-color: #0088A8;
+        }
+
+        .glass-card-dark {
+            background: rgba(0,0,88,0.6); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(0,136,168,0.2); border-radius: 12px; transition: all 0.4s cubic-bezier(0.25,0.46,0.45,0.94);
+        }
+        .glass-card-dark:hover {
+            transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,136,168,0.15), 0 0 0 1px rgba(0,136,168,0.4); border-color: rgba(0,136,168,0.5);
+        }
+
+        .cta-btn {
+            background: #000058; color: #fff; border: none; padding: 16px 36px; border-radius: 8px;
+            font-weight: 600; font-size: 15px; cursor: pointer; transition: all 0.3s ease;
+            letter-spacing: 0.02em; position: relative; overflow: hidden;
+        }
+        .cta-btn::before {
+            content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(0,136,168,0.4), transparent); transition: left 0.6s ease;
+        }
+        .cta-btn:hover { background: #003888; box-shadow: 0 0 40px rgba(0,136,168,0.4), 0 10px 30px rgba(0,0,88,0.3); transform: translateY(-2px); }
+        .cta-btn:hover::before { left: 100%; }
+
+        .trust-chip {
+            display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px;
+            border: 1px solid #B8D8E8; border-radius: 20px; font-size: 12px; font-weight: 500;
+            color: #585868; background: rgba(255,255,255,0.7); backdrop-filter: blur(8px); transition: all 0.3s ease;
+        }
+        .trust-chip:hover { border-color: #0088A8; color: #0088A8; background: rgba(0,136,168,0.05); }
+        .trust-chip svg { width: 14px; height: 14px; }
+
+        .section-label { font-size: 11px; font-weight: 600; letter-spacing: 0.25em; text-transform: uppercase; color: #0088A8; }
+        .sev-badge { display: inline-block; padding: 4px 12px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; }
+        .code-frag { font-family: 'Courier New', monospace; font-size: 10px; color: rgba(0,136,168,0.15); position: absolute; white-space: nowrap; user-select: none; pointer-events: none; }
+
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,88,0.8); backdrop-filter: blur(12px);
+            z-index: 1000; display: flex; align-items: center; justify-content: center;
+            opacity: 0; visibility: hidden; transition: all 0.3s ease;
+        }
+        .modal-overlay.active { opacity: 1; visibility: visible; }
+        .modal-box {
+            background: rgba(255,255,255,0.95); backdrop-filter: blur(24px); border: 1px solid #B8D8E8;
+            border-radius: 16px; padding: 48px; max-width: 440px; width: 90%; text-align: center;
+            transform: scale(0.9) translateY(20px); transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+            box-shadow: 0 24px 80px rgba(0,0,88,0.4), 0 0 80px rgba(0,136,168,0.15);
+        }
+        .modal-overlay.active .modal-box { transform: scale(1) translateY(0); }
+
+        .report-page {
+            background: #fff; border: 1px solid #B8D8E8; border-radius: 8px;
+            box-shadow: 0 8px 32px rgba(0,0,88,0.1); overflow: hidden; transition: all 0.5s cubic-bezier(0.25,0.46,0.45,0.94);
+        }
+        .report-page:hover { transform: rotateY(-5deg) rotateX(3deg) scale(1.03); box-shadow: 0 20px 50px rgba(0,136,168,0.15); }
+
+        @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-12px); } }
+        .float-anim { animation: float 4s ease-in-out infinite; }
+        .float-anim-delay { animation: float 4s ease-in-out 1.5s infinite; }
+        .float-anim-delay2 { animation: float 4s ease-in-out 3s infinite; }
+
+        @keyframes pulse-glow { 0%, 100% { box-shadow: 0 0 8px rgba(0,136,168,0.1); } 50% { box-shadow: 0 0 25px rgba(0,136,168,0.35); } }
+
+        .social-card { transition: all 0.3s ease; border: 1px solid #B8D8E8; }
+        .social-card:hover { border-color: #0088A8; box-shadow: 0 10px 30px rgba(0,136,168,0.15); transform: translateY(-5px); }
+
+        .reveal {
+            opacity: 0; transform: translateY(40px) scale(0.98);
+            transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .reveal.visible { opacity: 1; transform: translateY(0) scale(1); }
+        .reveal-delay-1 { transition-delay: 0.1s; }
+        .reveal-delay-2 { transition-delay: 0.2s; }
+        .reveal-delay-3 { transition-delay: 0.3s; }
+        .reveal-delay-4 { transition-delay: 0.4s; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+            #snakeCanvas, #heroCanvas { display: none; }
+            .reveal { opacity: 1; transform: none; }
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #E0F0F8; }
+        ::-webkit-scrollbar-thumb { background: #0088A8; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #003888; }
+
+        nav { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+        .watermark {
+            position: absolute; font-size: 220px; font-weight: 900; color: rgba(0,56,136,0.015);
+            white-space: nowrap; user-select: none; pointer-events: none; top: 40%; left: 30%;
+            transform: translate(-50%, -50%) rotate(-15deg);
+        }
+    </style>
+</head>
+<body class="font-inter bg-white">
+
+    <!-- Snake Animation Canvas Overlay -->
+    <canvas id="snakeCanvas"></canvas>
+
+    <!-- Content Layer -->
+    <div class="content-layer relative z-10">
+
+        <!-- Navigation -->
+        <nav class="fixed top-0 left-0 right-0 z-50 bg-white/80 border-b border-soft-border/50">
+            <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+                <a href="#" class="flex items-center gap-3 group">
+                    <div class="w-9 h-9 bg-deep-navy rounded-lg flex items-center justify-center group-hover:bg-cyan-blue transition-colors duration-300 shadow-lg shadow-deep-navy/10 overflow-hidden">
+                        <!-- NEW COBRA LOGO -->
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                            <path d="M2 16C5 14 8 13 10 12C12 11 13 9 14 7C15 5 17 4 18 5C20 6 21 9 20 12C19 15 16 17 13 17C10 17 5 17 2 16Z" fill="#000058" stroke="#A8E8F0" stroke-width="0.5"/>
+                            <path d="M4 16C7 15 9 14 11 13C12.5 12.5 13 11 14 9C14.5 7.5 15.5 6.5 16.5 7C17.5 7.5 18 9 17.5 11C17 13 15 15 13 15C11 15 7 16 4 16Z" fill="#003888"/>
+                            <circle cx="16" cy="9" r="0.8" fill="#A8E8F0"/>
+                            <path d="M20 12L22 11M20 12L22 13" stroke="#8B0000" stroke-width="0.8"/>
+                        </svg>
+                    </div>
+                    <span class="text-lg font-bold text-deep-navy tracking-tight">Cobra Audits</span>
+                </a>
+                <div class="hidden md:flex items-center gap-8">
+                    <a href="#coverage" class="text-sm font-medium text-muted-text hover:text-cyan-blue transition-colors">Audit Coverage</a>
+                    <a href="#process" class="text-sm font-medium text-muted-text hover:text-cyan-blue transition-colors">Process</a>
+                    <a href="#severity" class="text-sm font-medium text-muted-text hover:text-cyan-blue transition-colors">Severity</a>
+                    <a href="#contact" class="text-sm font-medium text-muted-text hover:text-cyan-blue transition-colors">Contact</a>
+                    <button onclick="openModal()" class="cta-btn !py-2.5 !px-5 !text-sm">Request Private Audit</button>
+                </div>
+                <button onclick="openModal()" class="md:hidden cta-btn !py-2 !px-4 !text-xs">Request Audit</button>
+            </div>
+        </nav>
+
+        <!-- ==================== HERO SECTION ==================== -->
+        <section id="hero" class="relative min-h-screen bg-pale-sky grid-bg overflow-hidden">
+            <div class="navy-anchor hidden md:block"></div>
+            <div class="watermark">COBRA</div>
+            <canvas id="heroCanvas"></canvas>
+
+            <div class="relative z-10 max-w-7xl mx-auto px-6 pt-32 pb-20 md:pt-40 md:pb-28">
+                <div class="max-w-xl">
+                    <p class="section-label mb-6 reveal">Private Web3 Security Audits</p>
+                    <h1 class="text-5xl md:text-7xl lg:text-8xl font-black text-deep-navy tracking-tight leading-[0.95] mb-6 reveal reveal-delay-1">
+                        Cobra<br>Audits
+                    </h1>
+                    <p class="text-xl md:text-2xl font-semibold text-dark-text mb-4 reveal reveal-delay-2">
+                        Independent security reviews for protocols that <span class="text-cyan-blue">cannot afford critical failures</span>.
+                    </p>
+                    <p class="text-base text-muted-text leading-relaxed mb-8 max-w-lg reveal reveal-delay-3">
+                        Cobra Audits delivers focused private audits for Web3 protocols, with deep vulnerability analysis, runnable proofs of concept, clear severity classification, and client-ready reports built for technical teams.
+                    </p>
+                    <div class="mb-10 reveal reveal-delay-3">
+                        <button onclick="openModal()" class="cta-btn text-base">Request Private Audit</button>
+                    </div>
+                    <div class="flex flex-wrap gap-3 reveal reveal-delay-4">
+                        <span class="trust-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg> Full PoC Included</span>
+                        <span class="trust-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> Severity-Based Reports</span>
+                        <span class="trust-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg> Private Review</span>
+                        <span class="trust-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Web3 Security Focus</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== AUDIT COVERAGE SECTION ==================== -->
+        <section id="coverage" class="relative py-24 md:py-32 bg-white circuit-bg">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="text-center mb-16 reveal">
+                    <p class="section-label mb-4">Audit Coverage</p>
+                    <h2 class="text-3xl md:text-5xl font-bold text-deep-navy mb-4">Audits Across Critical Web3 Stacks</h2>
+                    <p class="text-muted-text max-w-2xl mx-auto">Cobra Audits reviews protocol code across smart contracts, cryptographic systems, proof systems, and security-critical backend infrastructure.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 max-w-6xl mx-auto">
+                    <!-- Solidity -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal">
+                        <div class="code-frag top-3 right-3">pragma solidity ^0.8.0;</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M9 9h6v6H9z"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">Solidity</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Smart contracts, DeFi logic, protocol invariants, economic attack paths, and EVM edge cases.</p>
+                    </div>
+
+                    <!-- Rust -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal reveal-delay-1">
+                        <div class="code-frag top-3 right-3">fn verify() -&gt; Result&lt;()&gt;</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4m0 14v4m-9.5-9.5h4m14 0h4M5.64 5.64l2.83 2.83m7.07 7.07l2.83 2.83M5.64 18.36l2.83-2.83m7.07-7.07l2.83-2.83"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">Rust</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Protocol infrastructure, cryptographic implementations, ZK systems, validators, and security-critical backend logic.</p>
+                    </div>
+
+                    <!-- ZK -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal reveal-delay-2">
+                        <div class="code-frag top-3 right-3">verify_proof(vk, proof)</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">ZK</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Constraint systems, proof verification logic, soundness assumptions, recursive aggregation, and verifier security.</p>
+                    </div>
+
+                    <!-- Cairo -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal">
+                        <div class="code-frag top-3 right-3">fn main() -&gt; felt252</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">Cairo</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Starknet contracts, Cairo logic, storage safety, execution assumptions, and protocol-level vulnerabilities.</p>
+                    </div>
+
+                    <!-- Go -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal reveal-delay-1">
+                        <div class="code-frag top-3 right-3">func Validate() error</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">Go</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Blockchain infrastructure, node logic, consensus-adjacent services, APIs, and backend security review.</p>
+                    </div>
+
+                    <!-- Move -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal reveal-delay-2">
+                        <div class="code-frag top-3 right-3">fun transfer(addr)</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M5 12h14m-7-7v14"/><circle cx="12" cy="12" r="10"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">Move</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Move smart contracts, resource safety, object ownership, Sui/Aptos-style execution, and authorization logic.</p>
+                    </div>
+
+                    <!-- Circom -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal">
+                        <div class="code-frag top-3 right-3">signal input a;</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M12 6V2m0 20v-4"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">Circom</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Circuit descriptions, R1CS constraint generation, signal flow analysis, template composition security, and witness computation safety.</p>
+                    </div>
+
+                    <!-- Noir -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal reveal-delay-1">
+                        <div class="code-frag top-3 right-3">fn main(x: Field)</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">Noir</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Zero-knowledge programs, arithmetic circuit logic, type safety verification, commitment schemes, and protocol integration security.</p>
+                    </div>
+
+                    <!-- Blockchain/DLT Audit -->
+                    <div class="glass-card p-6 relative overflow-hidden reveal reveal-delay-2">
+                        <div class="code-frag top-3 right-3">chain.ValidateBlock()</div>
+                        <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-4"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><rect x="2" y="2" width="6" height="6" rx="1"/><rect x="16" y="2" width="6" height="6" rx="1"/><rect x="9" y="16" width="6" height="6" rx="1"/><path d="M5 8v3a2 2 0 002 2h10a2 2 0 002-2V8m-7 5v3"/></svg></div>
+                        <h3 class="text-lg font-bold text-deep-navy mb-2">Blockchain / DLT</h3>
+                        <p class="text-sm text-muted-text leading-relaxed">Layer 1 protocols, consensus mechanisms, state transition logic, fork safety, cross-chain bridges, and distributed ledger architecture review.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== WHY COBRA AUDITS SECTION ==================== -->
+        <section id="why" class="relative py-24 md:py-32 bg-soft-blue snake-scale-bg">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="text-center mb-16 reveal">
+                    <p class="section-label mb-4">Why Cobra Audits</p>
+                    <h2 class="text-3xl md:text-5xl font-bold text-deep-navy mb-4">Security Reviews Built Around Evidence</h2>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+                    <div class="glass-card p-8 reveal">
+                        <div class="w-12 h-12 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-5"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+                        <h3 class="text-xl font-bold text-deep-navy mb-3">Full Proofs of Concept</h3>
+                        <p class="text-muted-text leading-relaxed">Each valid finding is backed by clear technical evidence and runnable PoCs where applicable.</p>
+                    </div>
+                    <div class="glass-card p-8 reveal reveal-delay-1">
+                        <div class="w-12 h-12 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-5"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg></div>
+                        <h3 class="text-xl font-bold text-deep-navy mb-3">Protocol-Aware Analysis</h3>
+                        <p class="text-muted-text leading-relaxed">Reports focus on actual protocol impact, not generic checklist findings.</p>
+                    </div>
+                    <div class="glass-card p-8 reveal">
+                        <div class="w-12 h-12 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-5"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+                        <h3 class="text-xl font-bold text-deep-navy mb-3">Clean Client Reports</h3>
+                        <p class="text-muted-text leading-relaxed">Findings are delivered with severity mapping, impact, validation steps, and fixes.</p>
+                    </div>
+                    <div class="glass-card p-8 reveal reveal-delay-1">
+                        <div class="w-12 h-12 rounded-lg bg-deep-navy/5 flex items-center justify-center mb-5"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+                        <h3 class="text-xl font-bold text-deep-navy mb-3">High-Signal Communication</h3>
+                        <p class="text-muted-text leading-relaxed">Reports are structured so engineering teams can quickly understand root cause, exploitability, and remediation priority.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== SECURITY RESEARCH SECTION ==================== -->
+        <section id="security" class="relative py-24 md:py-32 overflow-hidden" style="background: linear-gradient(135deg, #000058 0%, #003888 50%, #000058 100%);">
+            <div class="grid-bg-dark absolute inset-0"></div>
+            <div class="absolute inset-0 overflow-hidden pointer-events-none">
+                <div class="absolute top-[15%] left-[10%] float-anim"><div class="w-10 h-10 rounded-full bg-critical/30 border border-critical/50 flex items-center justify-center backdrop-blur-sm"><svg width="16" height="16" viewBox="0 0 24 24" fill="#D82020" opacity="0.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4m-10-10h4m12 0h4"/></svg></div></div>
+                <div class="absolute top-[30%] right-[15%] float-anim-delay"><div class="w-8 h-8 rounded-full bg-high-sev/30 border border-high-sev/50 flex items-center justify-center backdrop-blur-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="#D82020" opacity="0.7"><circle cx="12" cy="12" r="5"/></svg></div></div>
+                <div class="absolute top-[60%] left-[20%] float-anim-delay2"><div class="w-7 h-7 rounded-full bg-medium-sev/30 border border-medium-sev/50 flex items-center justify-center backdrop-blur-sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="#D87000" opacity="0.7"><path d="M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z"/></svg></div></div>
+                <div class="absolute bottom-[25%] right-[25%] float-anim"><div class="w-6 h-6 rounded-full bg-low-sev/30 border border-low-sev/50 flex items-center justify-center backdrop-blur-sm"><svg width="10" height="10" viewBox="0 0 24 24" fill="#2060E8" opacity="0.7"><circle cx="12" cy="12" r="8"/></svg></div></div>
+            </div>
+
+            <div class="relative z-10 max-w-7xl mx-auto px-6">
+                <div class="max-w-3xl mx-auto text-center mb-16 reveal">
+                    <p class="section-label mb-4 !text-light-cyan">Security Research</p>
+                    <h2 class="text-3xl md:text-5xl font-bold text-white mb-4">From Bug Discovery to Client-Ready Evidence</h2>
+                    <p class="text-light-cyan/70 leading-relaxed">Cobra Audits turns raw vulnerability research into clear technical findings: root cause, impact, exploit path, validation steps, runnable proof of concept, and remediation guidance.</p>
+                </div>
+                <div class="flex flex-wrap justify-center gap-4 md:gap-8 mb-16 reveal">
+                    <div class="glass-card-dark px-6 py-3 text-center"><p class="text-cyan-blue font-bold text-sm tracking-widest uppercase">Detect</p></div>
+                    <div class="glass-card-dark px-6 py-3 text-center"><p class="text-cyan-blue font-bold text-sm tracking-widest uppercase">Prove</p></div>
+                    <div class="glass-card-dark px-6 py-3 text-center"><p class="text-cyan-blue font-bold text-sm tracking-widest uppercase">Classify</p></div>
+                    <div class="glass-card-dark px-6 py-3 text-center"><p class="text-cyan-blue font-bold text-sm tracking-widest uppercase">Report</p></div>
+                    <div class="glass-card-dark px-6 py-3 text-center"><p class="text-cyan-blue font-bold text-sm tracking-widest uppercase">Remediate</p></div>
+                </div>
+                <div class="flex justify-center reveal">
+                    <div class="relative w-64 h-64 md:w-80 md:h-80">
+                        <div class="absolute inset-0 rounded-full border border-cyan-blue/10" style="animation: pulse-glow 3s ease-in-out infinite;"></div>
+                        <div class="absolute inset-8 rounded-full border border-cyan-blue/15" style="animation: pulse-glow 3s ease-in-out 0.5s infinite;"></div>
+                        <div class="absolute inset-16 rounded-full border border-cyan-blue/20" style="animation: pulse-glow 3s ease-in-out 1s infinite;"></div>
+                        <div class="absolute inset-24 rounded-full border border-cyan-blue/30" style="animation: pulse-glow 3s ease-in-out 1.5s infinite;"></div>
+                        <div class="absolute inset-0 flex items-center justify-center">
+                            <!-- NEW COBRA LOGO IN SCANNER -->
+                            <div class="w-16 h-16 rounded-full bg-cyan-blue/20 border border-cyan-blue/40 flex items-center justify-center backdrop-blur-sm">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+                                    <path d="M2 16C5 14 8 13 10 12C12 11 13 9 14 7C15 5 17 4 18 5C20 6 21 9 20 12C19 15 16 17 13 17C10 17 5 17 2 16Z" fill="#000058" stroke="#A8E8F0" stroke-width="0.5"/>
+                                    <path d="M4 16C7 15 9 14 11 13C12.5 12.5 13 11 14 9C14.5 7.5 15.5 6.5 16.5 7C17.5 7.5 18 9 17.5 11C17 13 15 15 13 15C11 15 7 16 4 16Z" fill="#003888"/>
+                                    <circle cx="16" cy="9" r="0.8" fill="#A8E8F0"/>
+                                    <path d="M20 12L22 11M20 12L22 13" stroke="#8B0000" stroke-width="0.8"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== AUDIT REPORT PREVIEW SECTION ==================== -->
+        <section id="reports" class="relative py-24 md:py-32 bg-white circuit-bg">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="text-center mb-16 reveal">
+                    <p class="section-label mb-4">Report Preview</p>
+                    <h2 class="text-3xl md:text-5xl font-bold text-deep-navy mb-4">Client-Ready Private Reports</h2>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
+                    <!-- Cover Page -->
+                    <div class="report-page reveal">
+                        <div class="bg-pale-sky p-6 min-h-[320px] flex flex-col justify-between">
+                            <div>
+                                <div class="w-8 h-8 bg-deep-navy rounded mb-4 flex items-center justify-center">
+                                    <!-- NEW COBRA LOGO -->
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                        <path d="M2 16C5 14 8 13 10 12C12 11 13 9 14 7C15 5 17 4 18 5C20 6 21 9 20 12C19 15 16 17 13 17C10 17 5 17 2 16Z" fill="#000058" stroke="#A8E8F0" stroke-width="0.5"/>
+                                        <path d="M4 16C7 15 9 14 11 13C12.5 12.5 13 11 14 9C14.5 7.5 15.5 6.5 16.5 7C17.5 7.5 18 9 17.5 11C17 13 15 15 13 15C11 15 7 16 4 16Z" fill="#003888"/>
+                                        <circle cx="16" cy="9" r="0.8" fill="#A8E8F0"/>
+                                        <path d="M20 12L22 11M20 12L22 13" stroke="#8B0000" stroke-width="0.8"/>
+                                    </svg>
+                                </div>
+                                <p class="text-[9px] font-semibold tracking-widest text-muted-text uppercase mb-2">Private Security Audit</p>
+                                <h4 class="text-lg font-bold text-deep-navy leading-tight">Cobra Audits</h4>
+                                <p class="text-xs text-muted-text mt-2">Protocol Name — Audit Report</p>
+                            </div>
+                            <div class="mt-auto pt-4 border-t border-soft-border">
+                                <p class="text-[9px] text-muted-text">CONFIDENTIAL — Q1 2025</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="report-page reveal reveal-delay-1"><div class="bg-white p-6 min-h-[320px]"><h4 class="text-xs font-bold text-deep-navy mb-4 tracking-wide uppercase">Findings Summary</h4><table class="w-full text-[10px]"><thead><tr class="bg-deep-navy text-white"><th class="py-1.5 px-2 text-left rounded-tl">ID</th><th class="py-1.5 px-2 text-left">Title</th><th class="py-1.5 px-2 text-center rounded-tr">Severity</th></tr></thead><tbody><tr class="bg-light-cyan/30"><td class="py-1.5 px-2">C-01</td><td class="py-1.5 px-2">Reentrancy in withdraw</td><td class="py-1.5 px-2 text-center"><span class="sev-badge bg-critical text-[8px]">Critical</span></td></tr><tr><td class="py-1.5 px-2">H-01</td><td class="py-1.5 px-2">Price manipulation</td><td class="py-1.5 px-2 text-center"><span class="sev-badge bg-high-sev text-[8px]">High</span></td></tr><tr class="bg-light-cyan/30"><td class="py-1.5 px-2">M-01</td><td class="py-1.5 px-2">DoS via gas limit</td><td class="py-1.5 px-2 text-center"><span class="sev-badge bg-medium-sev text-[8px]">Medium</span></td></tr></tbody></table></div></div>
+                    
+                    <div class="report-page reveal reveal-delay-2"><div class="bg-white p-6 min-h-[320px]"><div class="flex items-center gap-2 mb-4"><span class="sev-badge bg-critical text-[9px]">Critical</span><span class="text-[10px] text-muted-text font-mono">C-01</span></div><h4 class="text-sm font-bold text-deep-navy mb-2">Reentrancy in Withdraw Function</h4><p class="text-[10px] text-muted-text mb-3 leading-relaxed">The withdraw function transfers funds before updating state, allowing reentrancy.</p><div class="bg-pale-sky rounded p-3 font-mono text-[9px] text-deep-navy leading-relaxed"><span class="text-cyan-blue">function</span> withdraw() {<br/>&nbsp;&nbsp;msg.sender.call{value: bal};<br/>&nbsp;&nbsp;balances[msg.sender] = <span class="text-cyan-blue">0</span>; <span class="text-critical">// vulnerable</span><br/>}</div></div></div>
+                    
+                    <div class="report-page reveal reveal-delay-3"><div class="bg-white p-6 min-h-[320px]"><h4 class="text-xs font-bold text-deep-navy mb-4 tracking-wide uppercase">Proof of Concept</h4><div class="bg-pale-sky rounded p-3 font-mono text-[9px] text-deep-navy leading-relaxed mb-3"><span class="text-cyan-blue">function</span> testReentrancy() {<br/>&nbsp;&nbsp;attackContract.attack();<br/>&nbsp;&nbsp;<span class="text-cyan-blue">assertEq</span>(<br/>&nbsp;&nbsp;&nbsp;&nbsp;vault.balance,<br/>&nbsp;&nbsp;&nbsp;&nbsp;<span class="text-cyan-blue">0</span><br/>&nbsp;&nbsp;);<br/>}</div><div class="mt-2 p-2 bg-critical/5 border border-critical/20 rounded"><p class="text-[9px] text-critical font-semibold">Result: Vault drained successfully via reentrancy.</p></div></div></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== SEVERITY, WORKFLOW, SOCIALS, CTA, FOOTER ==================== -->
+        <!-- (Kept identical to previous response for brevity, but with NEW COBRA LOGO injected in Footer and Modal) -->
+        
+        <!-- SEVERITY SYSTEM SECTION -->
+        <section id="severity" class="relative py-24 md:py-32 bg-soft-blue snake-scale-bg">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="text-center mb-16 reveal"><p class="section-label mb-4">Severity Framework</p><h2 class="text-3xl md:text-5xl font-bold text-deep-navy mb-4">Severity That Maps to Real Risk</h2></div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5 max-w-6xl mx-auto">
+                    <div class="glass-card p-6 text-center reveal" style="border-top:3px solid #8B0000"><span class="sev-badge bg-critical mb-4 inline-block">Critical</span><p class="text-xs text-muted-text leading-relaxed">Direct protocol compromise, soundness break, catastrophic fund loss, or system-wide exploit.</p></div>
+                    <div class="glass-card p-6 text-center reveal reveal-delay-1" style="border-top:3px solid #D82020"><span class="sev-badge bg-high-sev mb-4 inline-block">High</span><p class="text-xs text-muted-text leading-relaxed">Serious security failure with clear exploit path and major impact.</p></div>
+                    <div class="glass-card p-6 text-center reveal reveal-delay-2" style="border-top:3px solid #D87000"><span class="sev-badge bg-medium-sev mb-4 inline-block">Medium</span><p class="text-xs text-muted-text leading-relaxed">Material bug, trust-boundary issue, DoS vector, degraded security, or exploitable misconfiguration.</p></div>
+                    <div class="glass-card p-6 text-center reveal reveal-delay-3" style="border-top:3px solid #2060E8"><span class="sev-badge bg-low-sev mb-4 inline-block">Low</span><p class="text-xs text-muted-text leading-relaxed">Robustness issue, edge-case security weakness, limited DoS, or defensive improvement.</p></div>
+                    <div class="glass-card p-6 text-center reveal reveal-delay-4" style="border-top:3px solid #687080"><span class="sev-badge bg-info-sev mb-4 inline-block">Info</span><p class="text-xs text-muted-text leading-relaxed">Best-practice improvement, clarity issue, or non-critical hardening recommendation.</p></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PRIVATE AUDIT WORKFLOW SECTION -->
+        <section id="process" class="relative py-24 md:py-32 bg-white circuit-bg">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="text-center mb-16 reveal"><p class="section-label mb-4">Audit Process</p><h2 class="text-3xl md:text-5xl font-bold text-deep-navy mb-4">Private Audit Workflow</h2></div>
+                <div class="hidden md:block max-w-5xl mx-auto reveal"><div class="relative"><div class="absolute top-6 left-0 right-0 h-0.5 bg-gradient-to-r from-deep-navy via-cyan-blue to-deep-navy"></div><div class="grid grid-cols-5 gap-4"><div class="text-center pt-12 reveal"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-pale-sky mx-auto mb-4 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30">1</div><h4 class="text-sm font-bold text-deep-navy mb-2">Scope Review</h4><p class="text-xs text-muted-text leading-relaxed">Understand repositories, protocol architecture, threat model, and audit boundaries.</p></div><div class="text-center pt-12 reveal reveal-delay-1"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-pale-sky mx-auto mb-4 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30">2</div><h4 class="text-sm font-bold text-deep-navy mb-2">Manual Security Analysis</h4><p class="text-xs text-muted-text leading-relaxed">Review core logic, trust boundaries, economic flows, verifier assumptions, and edge cases.</p></div><div class="text-center pt-12 reveal reveal-delay-2"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-pale-sky mx-auto mb-4 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30">3</div><h4 class="text-sm font-bold text-deep-navy mb-2">PoC Development</h4><p class="text-xs text-muted-text leading-relaxed">Build minimal, runnable proofs to demonstrate exploitability or security impact.</p></div><div class="text-center pt-12 reveal reveal-delay-3"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-pale-sky mx-auto mb-4 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30">4</div><h4 class="text-sm font-bold text-deep-navy mb-2">Report Delivery</h4><p class="text-xs text-muted-text leading-relaxed">Deliver a clean private report with severity, root cause, impact, validation steps, and fix guidance.</p></div><div class="text-center pt-12 reveal reveal-delay-4"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-pale-sky mx-auto mb-4 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30">5</div><h4 class="text-sm font-bold text-deep-navy mb-2">Remediation Support</h4><p class="text-xs text-muted-text leading-relaxed">Support the team in understanding fixes and validating security improvements.</p></div></div></div></div>
+                <div class="md:hidden max-w-md mx-auto reveal"><div class="relative"><div class="absolute left-6 top-0 bottom-0 w-0.5 bg-gradient-to-b from-deep-navy via-cyan-blue to-deep-navy"></div><div class="space-y-8"><div class="flex gap-5"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-white flex-shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30 z-10">1</div><div class="glass-card p-4 flex-1"><h4 class="text-sm font-bold text-deep-navy mb-1">Scope Review</h4><p class="text-xs text-muted-text leading-relaxed">Understand repositories, protocol architecture, threat model, and audit boundaries.</p></div></div><div class="flex gap-5"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-white flex-shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30 z-10">2</div><div class="glass-card p-4 flex-1"><h4 class="text-sm font-bold text-deep-navy mb-1">Manual Security Analysis</h4><p class="text-xs text-muted-text leading-relaxed">Review core logic, trust boundaries, economic flows, verifier assumptions, and edge cases.</p></div></div><div class="flex gap-5"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-white flex-shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30 z-10">3</div><div class="glass-card p-4 flex-1"><h4 class="text-sm font-bold text-deep-navy mb-1">PoC Development</h4><p class="text-xs text-muted-text leading-relaxed">Build minimal, runnable proofs to demonstrate exploitability or security impact.</p></div></div><div class="flex gap-5"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-white flex-shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30 z-10">4</div><div class="glass-card p-4 flex-1"><h4 class="text-sm font-bold text-deep-navy mb-1">Report Delivery</h4><p class="text-xs text-muted-text leading-relaxed">Deliver a clean private report with severity, root cause, impact, validation steps, and fix guidance.</p></div></div><div class="flex gap-5"><div class="w-12 h-12 rounded-full bg-cyan-blue border-4 border-white flex-shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-cyan-blue/30 z-10">5</div><div class="glass-card p-4 flex-1"><h4 class="text-sm font-bold text-deep-navy mb-1">Remediation Support</h4><p class="text-xs text-muted-text leading-relaxed">Support the team in understanding fixes and validating security improvements.</p></div></div></div></div></div>
+            </div>
+        </section>
+
+        <!-- SOCIALS / FOUNDER LINKS SECTION -->
+        <section id="contact" class="relative py-24 md:py-32 bg-soft-blue snake-scale-bg">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="text-center mb-16 reveal"><p class="section-label mb-4">Founder</p><h2 class="text-3xl md:text-5xl font-bold text-deep-navy mb-4">Connect With Akhil Manga</h2><p class="text-muted-text max-w-xl mx-auto">Follow Cobra Audits research, public security work, and updates from Akhil Manga.</p></div>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl mx-auto">
+                    <a href="https://linktr.ee/akhilmanga" target="_blank" rel="noopener noreferrer" aria-label="Akhil Manga Linktree" class="social-card rounded-xl p-6 text-center bg-white hover:bg-white group reveal"><div class="w-12 h-12 rounded-lg bg-deep-navy/5 flex items-center justify-center mx-auto mb-3 group-hover:bg-cyan-blue/10 transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M12 2L7 7l5 5-5 5 5 5 5-5-5-5 5-5z"/></svg></div><p class="text-sm font-semibold text-deep-navy">Linktree</p></a>
+                    <a href="https://github.com/akhilmanga" target="_blank" rel="noopener noreferrer" aria-label="Akhil Manga GitHub" class="social-card rounded-xl p-6 text-center bg-white hover:bg-white group reveal reveal-delay-1"><div class="w-12 h-12 rounded-lg bg-deep-navy/5 flex items-center justify-center mx-auto mb-3 group-hover:bg-cyan-blue/10 transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/></svg></div><p class="text-sm font-semibold text-deep-navy">GitHub</p></a>
+                    <a href="https://x.com/akhil_manga" target="_blank" rel="noopener noreferrer" aria-label="Akhil Manga X Twitter" class="social-card rounded-xl p-6 text-center bg-white hover:bg-white group reveal reveal-delay-2"><div class="w-12 h-12 rounded-lg bg-deep-navy/5 flex items-center justify-center mx-auto mb-3 group-hover:bg-cyan-blue/10 transition-colors"><svg width="20" height="20" viewBox="0 0 24 24" fill="#0088A8"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></div><p class="text-sm font-semibold text-deep-navy">X</p></a>
+                    <a href="https://www.linkedin.com/in/akhilmanga/" target="_blank" rel="noopener noreferrer" aria-label="Akhil Manga LinkedIn" class="social-card rounded-xl p-6 text-center bg-white hover:bg-white group reveal reveal-delay-3"><div class="w-12 h-12 rounded-lg bg-deep-navy/5 flex items-center justify-center mx-auto mb-3 group-hover:bg-cyan-blue/10 transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></div><p class="text-sm font-semibold text-deep-navy">LinkedIn</p></a>
+                </div>
+            </div>
+        </section>
+
+        <!-- FINAL CTA SECTION -->
+        <section class="relative py-24 md:py-32 overflow-hidden" style="background: linear-gradient(135deg, #000058 0%, #003888 60%, #000058 100%);">
+            <div class="grid-bg-dark absolute inset-0"></div>
+            <div class="relative z-10 max-w-3xl mx-auto px-6 text-center reveal">
+                <h2 class="text-3xl md:text-5xl font-bold text-white mb-6 leading-tight">Secure Your Protocol Before Mainnet Risk Becomes Real</h2>
+                <p class="text-light-cyan/70 mb-10 leading-relaxed max-w-xl mx-auto">Request a focused private audit from Cobra Audits and receive evidence-backed findings, full technical explanations, and a clean report your engineering team can act on.</p>
+                <button onclick="openModal()" class="cta-btn text-lg !py-4 !px-10 !bg-cyan-blue hover:!bg-audit-blue">Request Private Audit</button>
+                <p class="mt-6 text-xs text-light-cyan/40 tracking-widest uppercase">Private · Technical · Evidence-driven</p>
+            </div>
+        </section>
+
+        <!-- FOOTER -->
+        <footer class="bg-deep-navy text-white py-16 grid-bg-dark relative">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-12 mb-12">
+                    <div>
+                        <div class="flex items-center gap-3 mb-4">
+                            <div class="w-8 h-8 bg-cyan-blue/20 rounded-lg flex items-center justify-center">
+                                <!-- NEW COBRA LOGO -->
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                    <path d="M2 16C5 14 8 13 10 12C12 11 13 9 14 7C15 5 17 4 18 5C20 6 21 9 20 12C19 15 16 17 13 17C10 17 5 17 2 16Z" fill="#000058" stroke="#A8E8F0" stroke-width="0.5"/>
+                                    <path d="M4 16C7 15 9 14 11 13C12.5 12.5 13 11 14 9C14.5 7.5 15.5 6.5 16.5 7C17.5 7.5 18 9 17.5 11C17 13 15 15 13 15C11 15 7 16 4 16Z" fill="#003888"/>
+                                    <circle cx="16" cy="9" r="0.8" fill="#A8E8F0"/>
+                                    <path d="M20 12L22 11M20 12L22 13" stroke="#8B0000" stroke-width="0.8"/>
+                                </svg>
+                            </div>
+                            <span class="text-lg font-bold">Cobra Audits</span>
+                        </div>
+                        <p class="text-xs tracking-ultra-wide text-light-cyan/50 font-semibold">SECURITY · INTEGRITY · TRUST</p>
+                    </div>
+                    <div><h4 class="text-xs font-semibold tracking-widest uppercase text-light-cyan/50 mb-4">Navigation</h4><div class="space-y-2"><a href="#coverage" class="block text-sm text-white/70 hover:text-cyan-blue transition-colors">Audit Coverage</a><a href="#process" class="block text-sm text-white/70 hover:text-cyan-blue transition-colors">Process</a><a href="#severity" class="block text-sm text-white/70 hover:text-cyan-blue transition-colors">Severity System</a><a href="#contact" class="block text-sm text-white/70 hover:text-cyan-blue transition-colors">Contact</a></div></div>
+                    <div><h4 class="text-xs font-semibold tracking-widest uppercase text-light-cyan/50 mb-4">Connect</h4><div class="space-y-2"><a href="https://linktr.ee/akhilmanga" target="_blank" rel="noopener noreferrer" aria-label="Linktree" class="block text-sm text-white/70 hover:text-cyan-blue transition-colors">Linktree</a><a href="https://github.com/akhilmanga" target="_blank" rel="noopener noreferrer" aria-label="GitHub" class="block text-sm text-white/70 hover:text-cyan-blue transition-colors">GitHub</a><a href="https://x.com/akhil_manga" target="_blank" rel="noopener noreferrer" aria-label="X Twitter" class="block text-sm text-white/70 hover:text-cyan-blue transition-colors">X</a><a href="https://www.linkedin.com/in/akhilmanga/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" class="block text-sm text-white/70 hover:text-cyan-blue transition-colors">LinkedIn</a></div></div>
+                </div>
+                <div class="border-t border-white/10 pt-8 text-center"><p class="text-xs text-white/30">&copy; 2025 Cobra Audits. All rights reserved.</p></div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- MODAL -->
+    <div id="auditModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Request Private Audit">
+        <div class="modal-box relative">
+            <button onclick="closeModal()" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full hover:bg-deep-navy/5 transition-colors" aria-label="Close modal">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#585868" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+            <div class="w-14 h-14 bg-deep-navy rounded-xl flex items-center justify-center mx-auto mb-6">
+                <!-- NEW COBRA LOGO -->
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <path d="M2 16C5 14 8 13 10 12C12 11 13 9 14 7C15 5 17 4 18 5C20 6 21 9 20 12C19 15 16 17 13 17C10 17 5 17 2 16Z" fill="#000058" stroke="#A8E8F0" stroke-width="0.5"/>
+                    <path d="M4 16C7 15 9 14 11 13C12.5 12.5 13 11 14 9C14.5 7.5 15.5 6.5 16.5 7C17.5 7.5 18 9 17.5 11C17 13 15 15 13 15C11 15 7 16 4 16Z" fill="#003888"/>
+                    <circle cx="16" cy="9" r="0.8" fill="#A8E8F0"/>
+                    <path d="M20 12L22 11M20 12L22 13" stroke="#8B0000" stroke-width="0.8"/>
+                </svg>
+            </div>
+            <h3 class="text-2xl font-bold text-deep-navy mb-2">DM Akhil Manga</h3>
+            <p class="text-sm text-muted-text mb-8">Reach out directly to request a private audit</p>
+            <div class="space-y-4">
+                <a href="https://x.com/akhil_manga" target="_blank" rel="noopener noreferrer" class="flex items-center gap-4 p-4 rounded-xl border border-soft-border hover:border-cyan-blue hover:bg-cyan-blue/5 transition-all group">
+                    <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center group-hover:bg-cyan-blue/10 transition-colors"><svg width="18" height="18" viewBox="0 0 24 24" fill="#0088A8"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></div>
+                    <div class="text-left"><p class="text-sm font-semibold text-deep-navy">X (Twitter)</p><p class="text-xs text-muted-text">@akhil_manga</p></div>
+                    <svg class="ml-auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B8D8E8" stroke-width="2"><path d="M7 17L17 7m0 0H7m10 0v10"/></svg>
+                </a>
+                <a href="https://www.linkedin.com/in/akhilmanga/" target="_blank" rel="noopener noreferrer" class="flex items-center gap-4 p-4 rounded-xl border border-soft-border hover:border-cyan-blue hover:bg-cyan-blue/5 transition-all group">
+                    <div class="w-10 h-10 rounded-lg bg-deep-navy/5 flex items-center justify-center group-hover:bg-cyan-blue/10 transition-colors"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0088A8" stroke-width="2"><path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg></div>
+                    <div class="text-left"><p class="text-sm font-semibold text-deep-navy">LinkedIn</p><p class="text-xs text-muted-text">Akhil Manga</p></div>
+                    <svg class="ml-auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B8D8E8" stroke-width="2"><path d="M7 17L17 7m0 0H7m10 0v10"/></svg>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== MODAL ====================
+        function openModal() { document.getElementById('auditModal').classList.add('active'); document.body.style.overflow = 'hidden'; }
+        function closeModal() { document.getElementById('auditModal').classList.remove('active'); document.body.style.overflow = ''; }
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+        document.getElementById('auditModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeModal(); });
+
+        // ==================== SCROLL REVEAL ====================
+        const revealObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('visible'); } });
+        }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+        document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+
+        // ==================== ADVANCED SNAKE ANIMATION SYSTEM ====================
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        
+        if (!reducedMotion) {
+            let mouse = { x: -1000, y: -1000 };
+            window.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
+
+            function pseudoNoise(x, y) { let n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return n - Math.floor(n); }
+            function lerpAngle(a, b, t) { let diff = b - a; while (diff < -Math.PI) diff += Math.PI * 2; while (diff > Math.PI) diff -= Math.PI * 2; return a + diff * t; }
+
+            class AdvancedSnake {
+                constructor(opts) {
+                    this.numSegments = opts.numSegments || 80;
+                    this.spacing = opts.spacing || 5;
+                    this.thickness = opts.thickness || 6;
+                    this.baseSpeed = opts.speed || 1.5;
+                    this.time = opts.startTime || Math.random() * 1000;
+                    this.opacity = opts.opacity || 0.6;
+                    this.pathHistory = [];
+                    this.mouseInfluence = opts.mouseInfluence || 150;
+                    this.waveAmplitude = opts.waveAmplitude || 0.6;
+                    this.waveFrequency = opts.waveFrequency || 0.5;
+                    this.boundsBias = opts.boundsBias || 'right'; // 'right' or 'full'
+                    
+                    this.headX = opts.startX || 0;
+                    this.headY = opts.startY || 0;
+                    this.headAngle = opts.startAngle || 0;
+
+                    for (let i = 0; i < this.numSegments * this.spacing + 2; i++) {
+                        this.pathHistory.push({ x: this.headX, y: this.headY });
+                    }
+                }
+
+                update(dt) {
+                    this.time += dt;
+                    const W = window.innerWidth;
+                    const H = window.innerHeight;
+                    const margin = 100;
+                    
+                    let noiseVal = pseudoNoise(this.time * 0.2, this.headX * 0.01);
+                    let targetAngle = this.headAngle + (noiseVal - 0.5) * 0.5;
+                    targetAngle += Math.sin(this.time * this.waveFrequency * Math.PI * 2) * this.waveAmplitude;
+
+                    // Mouse Avoidance
+                    let dx = this.headX - mouse.x;
+                    let dy = this.headY - mouse.y;
+                    let distToMouse = Math.sqrt(dx * dx + dy * dy);
+                    if (distToMouse < this.mouseInfluence) {
+                        let repelAngle = Math.atan2(dy, dx);
+                        let repelStrength = (1 - (distToMouse / this.mouseInfluence)) * 0.8;
+                        targetAngle += (repelAngle - targetAngle) * repelStrength;
+                    }
+
+                    // Screen Boundary & Right-Side Bias Logic
+                    if (this.boundsBias === 'right') {
+                        if (this.headX < W * 0.4) targetAngle = lerpAngle(targetAngle, 0, 0.04); // Push right
+                        if (this.headX < margin) targetAngle = lerpAngle(targetAngle, 0, 0.1);
+                    } else {
+                        if (this.headX < margin) targetAngle = lerpAngle(targetAngle, 0, 0.1);
+                    }
+                    if (this.headX > W - margin) targetAngle = lerpAngle(targetAngle, Math.PI, 0.1);
+                    if (this.headY < margin) targetAngle = lerpAngle(targetAngle, Math.PI / 2, 0.1);
+                    if (this.headY > H - margin) targetAngle = lerpAngle(targetAngle, -Math.PI / 2, 0.1);
+
+                    this.headAngle = lerpAngle(this.headAngle, targetAngle, 0.1);
+                    let speed = this.baseSpeed * 60 * dt;
+                    this.headX += Math.cos(this.headAngle) * speed;
+                    this.headY += Math.sin(this.headAngle) * speed;
+
+                    this.pathHistory.unshift({ x: this.headX, y: this.headY });
+                    if (this.pathHistory.length > this.numSegments * this.spacing + 2) this.pathHistory.pop();
+                }
+
+                draw(ctx) {
+                    if (this.pathHistory.length < 2) return;
+                    const len = this.numSegments;
+                    ctx.save();
+
+                    // Body Glow Trail
+                    ctx.globalAlpha = this.opacity * 0.3;
+                    ctx.beginPath();
+                    ctx.moveTo(this.pathHistory[0].x, this.pathHistory[0].y);
+                    for (let i = 1; i < len * this.spacing; i += this.spacing) {
+                        if (i < this.pathHistory.length) ctx.lineTo(this.pathHistory[i].x, this.pathHistory[i].y);
+                    }
+                    ctx.strokeStyle = 'rgba(0, 136, 168, 0.1)';
+                    ctx.lineWidth = this.thickness * 2.5;
+                    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                    ctx.filter = 'blur(8px)';
+                    ctx.stroke();
+                    ctx.filter = 'none';
+
+                    // Body Segments (3D Shaded)
+                    ctx.globalAlpha = 1;
+                    for (let i = len - 1; i >= 0; i--) {
+                        const idx = Math.min(i * this.spacing, this.pathHistory.length - 1);
+                        const pos = this.pathHistory[idx];
+                        const prevPos = this.pathHistory[Math.min(idx + 1, this.pathHistory.length - 1)];
+                        const t = 1 - (i / len);
+                        const radius = Math.max(1, this.thickness * Math.pow(t, 0.5));
+                        const angle = Math.atan2(pos.y - prevPos.y, pos.x - prevPos.x);
+                        
+                        const grad = ctx.createRadialGradient(
+                            pos.x - Math.cos(angle)*radius*0.4 - Math.sin(angle)*radius*0.4, 
+                            pos.y - Math.sin(angle)*radius*0.4 + Math.cos(angle)*radius*0.4, 
+                            radius * 0.1, pos.x, pos.y, radius
+                        );
+                        const r = Math.round(0 + (0 - 0) * t);
+                        const g = Math.round(136 + (0 - 136) * Math.pow(t, 0.8));
+                        const b = Math.round(168 + (88 - 168) * t);
+                        
+                        grad.addColorStop(0, `rgba(${r+100}, ${g+60}, ${b+40}, ${this.opacity})`);
+                        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${this.opacity})`);
+
+                        ctx.beginPath();
+                        ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+                        ctx.fillStyle = grad;
+                        ctx.fill();
+                    }
+
+                    // Custom Cobra Head
+                    const head = this.pathHistory[0];
+                    const neck = this.pathHistory[Math.min(10, this.pathHistory.length-1)];
+                    const headAngle = Math.atan2(head.y - neck.y, head.x - neck.x);
+
+                    ctx.save();
+                    ctx.translate(head.x, head.y);
+                    ctx.rotate(headAngle);
+
+                    ctx.beginPath();
+                    ctx.moveTo(this.thickness * 2, 0);
+                    ctx.bezierCurveTo(this.thickness * 1.5, -this.thickness * 2.5, -this.thickness * 1.5, -this.thickness * 2.5, -this.thickness, 0);
+                    ctx.bezierCurveTo(-this.thickness * 1.5, this.thickness * 2.5, this.thickness * 1.5, this.thickness * 2.5, this.thickness * 2, 0);
+                    ctx.fillStyle = `rgba(0, 0, 88, ${this.opacity * 0.8})`;
+                    ctx.fill();
+                    ctx.strokeStyle = `rgba(0, 136, 168, ${this.opacity * 0.6})`;
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(this.thickness * 1.2, 0);
+                    ctx.bezierCurveTo(this.thickness, -this.thickness * 1.5, -this.thickness * 0.5, -this.thickness * 1.5, -this.thickness * 0.5, 0);
+                    ctx.bezierCurveTo(-this.thickness * 0.5, this.thickness * 1.5, this.thickness, this.thickness * 1.5, this.thickness * 1.2, 0);
+                    ctx.strokeStyle = `rgba(168, 232, 240, ${this.opacity * 0.3})`;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(this.thickness * 0.8, -this.thickness * 0.6, 2, 0, Math.PI * 2);
+                    ctx.arc(this.thickness * 0.8, this.thickness * 0.6, 2, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(168, 232, 240, ${this.opacity})`;
+                    ctx.fill();
+                    
+                    if (Math.sin(this.time * 10) > 0.2) {
+                        ctx.beginPath();
+                        ctx.moveTo(this.thickness * 2, 0);
+                        ctx.lineTo(this.thickness * 3.5, -this.thickness * 0.5);
+                        ctx.moveTo(this.thickness * 2, 0);
+                        ctx.lineTo(this.thickness * 3.5, this.thickness * 0.5);
+                        ctx.strokeStyle = `rgba(139, 0, 0, ${this.opacity * 0.7})`;
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                    ctx.restore();
+                }
+            }
+
+            // ---- OVERLAY CANVAS (Right-side biased) ----
+            const overlayCanvas = document.getElementById('snakeCanvas');
+            const octx = overlayCanvas.getContext('2d');
+            function resizeOverlay() { overlayCanvas.width = window.innerWidth; overlayCanvas.height = window.innerHeight; }
+            resizeOverlay();
+            
+            const overlaySnakes = [];
+            function createOverlaySnakes() {
+                overlaySnakes.length = 0;
+                const count = window.innerWidth < 768 ? 2 : 4;
+                const W = window.innerWidth;
+                const H = window.innerHeight;
+
+                for (let i = 0; i < count; i++) {
+                    const startX = W * 0.6 + Math.random() * W * 0.3; // Start strictly on the right
+                    const startY = Math.random() * H;
+                    const direction = Math.random() * Math.PI * 2;
+                    
+                    overlaySnakes.push(new AdvancedSnake({
+                        numSegments: 80 + Math.floor(Math.random() * 30),
+                        spacing: 4, thickness: 4 + Math.random() * 3, speed: 0.8 + Math.random() * 0.5,
+                        startX, startY, startAngle: direction, startTime: Math.random() * 100,
+                        opacity: 0.3 + Math.random() * 0.2, waveAmplitude: 0.4 + Math.random() * 0.3,
+                        waveFrequency: 0.3 + Math.random() * 0.2, mouseInfluence: 120 + Math.random() * 80,
+                        boundsBias: 'right' // Bias keeps them on the right
+                    }));
+                }
+            }
+            createOverlaySnakes();
+            window.addEventListener('resize', () => { resizeOverlay(); createOverlaySnakes(); });
+
+            let lastTime = performance.now();
+            function animateOverlay(now) {
+                const dt = Math.min((now - lastTime) / 1000, 0.05);
+                lastTime = now;
+                octx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+                for (const snake of overlaySnakes) { snake.update(dt); snake.draw(octx); }
+                requestAnimationFrame(animateOverlay);
+            }
+            requestAnimationFrame(animateOverlay);
+
+
+            // ---- HERO CANVAS (Right-side focused) ----
+            const heroCanvas = document.getElementById('heroCanvas');
+            const hctx = heroCanvas.getContext('2d');
+            function resizeHero() {
+                heroCanvas.width = heroCanvas.offsetWidth * window.devicePixelRatio;
+                heroCanvas.height = heroCanvas.offsetHeight * window.devicePixelRatio;
+                hctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            }
+            resizeHero();
+            
+            const heroSnakes = [];
+            const heroParticles = [];
+
+            function initHeroScene() {
+                heroSnakes.length = 0;
+                heroParticles.length = 0;
+
+                const cw = heroCanvas.offsetWidth;
+                const ch = heroCanvas.offsetHeight;
+                const cx = cw * 0.45; // Center of the right panel
+                const cy = ch * 0.4;
+
+                for (let i = 0; i < 3; i++) {
+                    heroSnakes.push(new AdvancedSnake({
+                        numSegments: 100, spacing: 3, thickness: 5 + i, speed: 0.6 + i * 0.1,
+                        startX: cx + (i-1)*20, startY: cy, startAngle: -Math.PI/2, startTime: i * 200,
+                        opacity: 0.8, waveAmplitude: 0.5, waveFrequency: 0.4, mouseInfluence: 200, boundsBias: 'full'
+                    }));
+                }
+
+                const particleCount = window.innerWidth < 768 ? 50 : 150;
+                for (let i = 0; i < particleCount; i++) {
+                    heroParticles.push({
+                        x: cx + (Math.random() - 0.5) * 300, y: cy + (Math.random() - 0.5) * 400,
+                        vx: (Math.random() - 0.5) * 0.5, vy: (Math.random() - 0.5) * 0.5,
+                        size: 1 + Math.random() * 1.5, opacity: 0.2 + Math.random() * 0.5
+                    });
+                }
+            }
+            initHeroScene();
+            window.addEventListener('resize', () => { resizeHero(); initHeroScene(); });
+
+            let heroLastTime = performance.now();
+            function animateHero(now) {
+                const dt = Math.min((now - heroLastTime) / 1000, 0.05);
+                heroLastTime = now;
+
+                const cw = heroCanvas.offsetWidth;
+                const ch = heroCanvas.offsetHeight;
+                const cx = cw * 0.45;
+                const cy = ch * 0.4;
+
+                hctx.clearRect(0, 0, cw, ch);
+
+                // Draw Custom Cobra Logo Watermark behind everything
+                hctx.save();
+                hctx.translate(cx, cy);
+                hctx.scale(10, 10);
+                hctx.globalAlpha = 0.06;
+                hctx.beginPath();
+                hctx.moveTo(2, 16);
+                hctx.bezierCurveTo(5, 14, 8, 13, 10, 12);
+                hctx.bezierCurveTo(12, 11, 13, 9, 14, 7);
+                hctx.bezierCurveTo(15, 5, 17, 4, 18, 5);
+                hctx.bezierCurveTo(20, 6, 21, 9, 20, 12);
+                hctx.bezierCurveTo(19, 15, 16, 17, 13, 17);
+                hctx.bezierCurveTo(10, 17, 5, 17, 2, 16);
+                hctx.fillStyle = '#000058';
+                hctx.fill();
+                hctx.beginPath();
+                hctx.moveTo(4, 16);
+                hctx.bezierCurveTo(7, 15, 9, 14, 11, 13);
+                hctx.bezierCurveTo(12.5, 12.5, 13, 11, 14, 9);
+                hctx.bezierCurveTo(14.5, 7.5, 15.5, 6.5, 16.5, 7);
+                hctx.bezierCurveTo(17.5, 7.5, 18, 9, 17.5, 11);
+                hctx.bezierCurveTo(17, 13, 15, 15, 13, 15);
+                hctx.bezierCurveTo(11, 15, 7, 16, 4, 16);
+                hctx.fillStyle = '#003888';
+                hctx.fill();
+                hctx.restore();
+
+                // Background Radial Glow
+                const bgGrad = hctx.createRadialGradient(cx, cy, 10, cx, cy, 250);
+                bgGrad.addColorStop(0, 'rgba(0,136,168,0.1)');
+                bgGrad.addColorStop(1, 'rgba(0,0,88,0)');
+                hctx.fillStyle = bgGrad;
+                hctx.beginPath();
+                hctx.ellipse(cx, cy, 250, 300, 0, 0, Math.PI * 2);
+                hctx.fill();
+
+                // Update & Draw Constellation
+                heroParticles.forEach(p => {
+                    p.x += p.vx; p.y += p.vy;
+                    if (p.x < cx - 150 || p.x > cx + 150) p.vx *= -1;
+                    if (p.y < cy - 200 || p.y > cy + 200) p.vy *= -1;
+                    hctx.beginPath(); hctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    hctx.fillStyle = `rgba(168, 232, 240, ${p.opacity})`; hctx.fill();
+                });
+
+                hctx.strokeStyle = 'rgba(0, 136, 168, 0.05)'; hctx.lineWidth = 0.5;
+                for (let i = 0; i < heroParticles.length; i++) {
+                    for (let j = i + 1; j < heroParticles.length; j++) {
+                        const dx = heroParticles[i].x - heroParticles[j].x;
+                        const dy = heroParticles[i].y - heroParticles[j].y;
+                        if (Math.sqrt(dx * dx + dy * dy) < 60) {
+                            hctx.beginPath(); hctx.moveTo(heroParticles[i].x, heroParticles[i].y);
+                            hctx.lineTo(heroParticles[j].x, heroParticles[j].y); hctx.stroke();
+                        }
+                    }
+                }
+
+                // Update & Draw Hero Snakes
+                for (const snake of heroSnakes) {
+                    const head = snake.pathHistory[0];
+                    const distToCenter = Math.sqrt((head.x - cx)**2 + (head.y - cy)**2);
+                    if(distToCenter > 130) {
+                        const angleToCenter = Math.atan2(cy - head.y, cx - head.x);
+                        snake.headAngle = lerpAngle(snake.headAngle, angleToCenter, 0.05);
+                    }
+                    snake.update(dt); snake.draw(hctx);
+                }
+                requestAnimationFrame(animateHero);
+            }
+            requestAnimationFrame(animateHero);
+        }
+    </script>
+</body>
+</html>
